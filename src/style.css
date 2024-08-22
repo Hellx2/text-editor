@@ -1,0 +1,13 @@
+.text-view {
+    background-color: #1a1a1a;
+}
+
+.text-view border.left {
+    margin-right: 10px;
+}
+
+.side row {
+    margin: 0;
+    font-size: 1em;
+    padding: 0 5px;
+}
