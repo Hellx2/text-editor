@@ -1,25 +1,20 @@
-use std::{
-    rc::Rc,
-    sync::{Arc, Mutex},
-};
-
 use gtk::{
-    gdk::{Key, ModifierType},
-    gio::{ApplicationFlags, Cancellable},
+    gdk::Key,
+    gio::Cancellable,
     glib::Propagation,
     prelude::{
         ApplicationExt, ApplicationExtManual, BoxExt, Cast, DialogExt, FileChooserExt, FileExt,
         FileExtManual, GtkWindowExt, ListModelExtManual, TextBufferExt, TextViewExt, WidgetExt,
     },
-    Application, EventControllerKey, FileChooserDialog, HeaderBar, Label, ListBox, ListBoxRow,
-    ResponseType, TextBuffer, TextView, STYLE_PROVIDER_PRIORITY_APPLICATION,
+    Application, FileChooserDialog, Label, ResponseType, Window,
 };
+use std::{rc::Rc, sync::Mutex};
 
 const APP_ID: &str = "org.oreonproject.TextEditor";
 
 fn main() -> gtk::glib::ExitCode {
     let app = Application::builder()
-        .flags(ApplicationFlags::HANDLES_OPEN)
+        .flags(gtk::gio::ApplicationFlags::HANDLES_OPEN)
         .application_id(APP_ID)
         .build();
 
@@ -34,54 +29,38 @@ fn on_activate(app: &Application) {
     create_window(
         Some(app),
         Rc::new(Mutex::new("Unknown".to_owned())),
-        "Hello, world!".to_owned(),
+        "".to_owned(),
     );
 }
 
 fn on_startup(_: &Application) {
     let provider = gtk::CssProvider::new();
-
     provider.load_from_data(include_str!("style.css"));
 
     gtk::style_context_add_provider_for_display(
         &gtk::gdk::Display::default().expect("Failed to get default display."),
         &provider,
-        STYLE_PROVIDER_PRIORITY_APPLICATION,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
 }
 
 fn on_open(app: &Application, files: &[gtk::gio::File], _: &str) {
-    create_window(
-        Some(app),
-        Rc::new(Mutex::new(
-            match match match files.first() {
-                Some(a) => a,
-                None => return,
-            }
-            .path()
-            {
-                Some(a) => a,
-                None => return,
-            }
-            .to_str()
-            {
-                Some(a) => a,
-                None => return,
-            }
-            .to_string(),
-        )),
-        String::from_utf8(
-            match files.first() {
-                Some(a) => a,
-                None => return,
-            }
-            .load_contents(<Option<&Cancellable>>::None)
-            .expect("Failed to load contents.")
-            .0
-            .to_vec(),
-        )
-        .expect("Failed to convert to UTF-8"),
-    );
+    || -> Option<String> {
+        create_window(
+            Some(app),
+            Rc::new(Mutex::new(files.first()?.path()?.to_str()?.to_string())),
+            String::from_utf8(
+                files
+                    .first()?
+                    .load_contents(<Option<&Cancellable>>::None)
+                    .expect("Failed to load contents.")
+                    .0
+                    .to_vec(),
+            )
+            .expect("Failed to convert to UTF-8"),
+        );
+        None
+    }();
 }
 
 fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, contents: String) {
@@ -91,21 +70,20 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
             .default_width(640)
             .default_height(640)
             .build()
-            .upcast::<gtk::Window>(),
+            .upcast::<Window>(),
 
-        None => gtk::Window::builder()
+        None => Window::builder()
             .default_width(640)
             .default_height(640)
             .build(),
     });
 
-    let filename_s = Arc::new(filename.lock().unwrap().to_owned());
-
+    let filename_s = std::sync::Arc::new(filename.lock().unwrap().to_owned());
     let title = Rc::new(Label::new(Some(filename_s.as_str())));
 
-    let header = HeaderBar::builder().title_widget(&(*title)).build();
-
-    window.set_titlebar(Some(&header));
+    window.set_titlebar(Some(
+        &gtk::HeaderBar::builder().title_widget(&(*title)).build(),
+    ));
 
     let main_box = gtk::Box::builder()
         .css_classes(["main-box"])
@@ -114,12 +92,12 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
         .vexpand(true)
         .build();
 
-    let buffer = TextBuffer::builder()
+    let buffer = gtk::TextBuffer::builder()
         .text(contents)
         .enable_undo(true)
         .build();
 
-    let view = TextView::builder()
+    let view = gtk::TextView::builder()
         .buffer(&buffer)
         .css_classes(["text-view"])
         .hexpand(true)
@@ -127,7 +105,7 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
         .editable(true)
         .build();
 
-    let side = ListBox::builder()
+    let side = gtk::ListBox::builder()
         .css_classes(["side"])
         .selection_mode(gtk::SelectionMode::None)
         .build();
@@ -141,8 +119,8 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
     main_box.append(&view);
 
     {
-        let title = Rc::clone(&title);
-        let filename_s = Arc::clone(&filename_s);
+        let title = title.clone();
+        let filename_s = filename_s.clone();
 
         buffer.connect_changed(move |x| {
             title.set_text(((**filename_s).to_owned() + "*").as_str());
@@ -152,7 +130,7 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
                 .for_each(|a| {
                     vec.push(
                         a.expect("Failed to get child.")
-                            .downcast::<ListBoxRow>()
+                            .downcast::<gtk::ListBoxRow>()
                             .expect("Failed to downcast to ListBoxRow."),
                     )
                 });
@@ -167,15 +145,15 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
         });
     }
 
-    let eck = EventControllerKey::new();
+    let eck = gtk::EventControllerKey::new();
     {
-        let window = Rc::clone(&window);
-        let filename_s = Arc::clone(&filename_s);
+        let window = window.clone();
+        let filename_s = filename_s.clone();
         let filename = filename.clone();
-        let title = Rc::clone(&title);
+        let title = title.clone();
 
         eck.connect_key_pressed(move |_, key, _, mo| {
-            if mo.contains(ModifierType::CONTROL_MASK) {
+            if mo.contains(gtk::gdk::ModifierType::CONTROL_MASK) {
                 match key {
                     Key::s => {
                         if *filename_s == "Unknown" {
@@ -192,10 +170,9 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
                             dialog.show();
 
                             let filename = filename.clone();
-
-                            let title = Rc::clone(&title);
-
+                            let title = title.clone();
                             let value = buffer.clone();
+
                             dialog.connect_response(move |x, response_type| {
                                 if response_type == ResponseType::Accept {
                                     let file = x.file().expect("Failed to get file.");
@@ -229,7 +206,7 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
                             )
                             .expect("Failed to write to file!");
                         }
-                        gtk::glib::Propagation::Stop
+                        Propagation::Stop
                     }
                     Key::o => {
                         let dialog = FileChooserDialog::new(
@@ -265,19 +242,16 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
                                     )
                                     .expect("Failed to convert to UTF-8"),
                                 );
-
-                                x.close();
-                            } else {
-                                x.close();
                             }
+                            x.close();
                         });
 
                         Propagation::Stop
                     }
-                    _ => gtk::glib::Propagation::Proceed,
+                    _ => Propagation::Proceed,
                 }
             } else {
-                gtk::glib::Propagation::Proceed
+                Propagation::Proceed
             }
         });
     }
