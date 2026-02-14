@@ -46,19 +46,19 @@ fn on_startup(_: &Application) {
 
 fn on_open(app: &Application, files: &[gtk::gio::File], _: &str) {
     || -> Option<String> {
-        create_window(
-            Some(app),
-            Rc::new(Mutex::new(files.first()?.path()?.to_str()?.to_string())),
-            String::from_utf8(
-                files
-                    .first()?
-                    .load_contents(<Option<&Cancellable>>::None)
-                    .expect("Failed to load contents.")
-                    .0
-                    .to_vec(),
-            )
-            .expect("Failed to convert to UTF-8"),
-        );
+        for i in files {
+            create_window(
+                Some(app),
+                Rc::new(Mutex::new(files.first()?.path()?.to_str()?.to_string())),
+                String::from_utf8(
+                    i.load_contents(None::<&Cancellable>)
+                        .expect("Failed to load contents.")
+                        .0
+                        .to_vec(),
+                )
+                .expect("Failed to convert to UTF-8"),
+            );
+        }
         None
     }();
 }
@@ -235,7 +235,7 @@ fn create_window(app: Option<&Application>, filename: Rc<Mutex<String>>, content
                                             .to_string(),
                                     )),
                                     String::from_utf8(
-                                        file.load_contents(<Option<&Cancellable>>::None)
+                                        file.load_contents(None::<&Cancellable>)
                                             .expect("Failed to load contents.")
                                             .0
                                             .to_vec(),
